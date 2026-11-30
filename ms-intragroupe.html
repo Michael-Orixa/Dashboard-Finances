@@ -277,6 +277,23 @@ body{
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
+/* ---------- écran de chargement ----------
+   Un voile sur toute la page plutôt qu'une phrase dans le corps : les
+   blocs se construisent derrière et apparaissent d'un seul coup, au lieu
+   de se poser un à un sous les yeux. Même rotateur que la page Marge
+   brute, pour que l'attente se reconnaisse d'une page à l'autre.
+
+   L'animation n'est PAS coupée par prefers-reduced-motion : un rotateur
+   figé est pire que pas de rotateur du tout — il laisse croire que la
+   page a cessé de répondre. */
+.overlay{position:fixed; inset:0; background:rgba(15,17,23,.92); z-index:100;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:14px}
+.spinner{width:34px; height:34px; border:3px solid rgba(255,255,255,.12);
+  border-top-color:var(--accent); border-radius:50%; animation:tourne .9s linear infinite}
+@keyframes tourne{to{transform:rotate(360deg)}}
+.spin-txt{font-size:13px; color:var(--txt-3)}
+
 /* ---------- sélecteur d'exercice, dans la barre de titre ---------- */
 .ans{display:flex; gap:4px; margin-left:2px}
 .ans .an{padding:5px 11px; border-radius:7px; border:1px solid var(--line);
@@ -342,6 +359,15 @@ body{
 
 @media (max-width:640px){ .ans{flex-wrap:wrap} }
 </style>
+
+<!-- Le voile de chargement. Il couvre la page entière pendant que les
+     requêtes partent et que les blocs se construisent, puis se lève dès
+     que le corps reçoit son contenu — rendu normal, écran de panne ou
+     absence de données, peu importe le chemin. -->
+<div id="loadingOverlay" class="overlay">
+  <div class="spinner"></div>
+  <div class="spin-txt" id="loadingTxt">Lecture de la masse salariale…</div>
+</div>
 <script src="acces.js"></script>
 <div class="sidebar">
   <div class="sidebar-logo">
@@ -407,13 +433,13 @@ body{
     <div class="top-in">
       <span class="top-t">MS intragroupe</span>
       <span class="ans" id="ans"></span>
-      <span class="top-s" id="topS">chargement…</span>
+      <span class="top-s" id="topS"></span>
     </div>
   </header>
 
   <div class="wrap">
 
-    <div id="corps"><div class="attente">Lecture de la masse salariale…</div></div>
+    <div id="corps"></div>
 
     <!-- une seule infobulle pour toute la page, hors du flux -->
     <div class="pop" id="pop" hidden></div>
@@ -1389,6 +1415,24 @@ async function init(){
     }
   }
 }
+
+/* Le voile se lève dès que #corps reçoit quelque chose, quel que soit le
+   chemin emprunté : rendu normal, écran de panne, absence de données,
+   changement d'apporteur. Un observateur évite d'avoir à y penser à
+   chaque sortie de fonction — et donc d'en oublier une, ce qui
+   laisserait l'utilisateur devant un voile qui ne se lève jamais.
+   L'écran de refus d'accès, lui, remplace tout le corps du document :
+   le voile disparaît avec le reste. */
+const voile = texte => {
+  const v = document.getElementById('loadingOverlay');
+  if (!v) return;
+  if (texte) document.getElementById('loadingTxt').textContent = texte;
+  v.style.display = 'flex';
+};
+new MutationObserver(() => {
+  const v = document.getElementById('loadingOverlay');
+  if (v) v.style.display = 'none';
+}).observe(document.getElementById('corps'), {childList: true});
 
 init();
 </script>
