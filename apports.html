@@ -277,6 +277,23 @@ body{
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
+/* ---------- écran de chargement ----------
+   Un voile sur toute la page plutôt qu'une phrase dans le corps : les
+   blocs se construisent derrière et apparaissent d'un seul coup, au lieu
+   de se poser un à un sous les yeux. Même rotateur que la page Marge
+   brute, pour que l'attente se reconnaisse d'une page à l'autre.
+
+   L'animation n'est PAS coupée par prefers-reduced-motion : un rotateur
+   figé est pire que pas de rotateur du tout — il laisse croire que la
+   page a cessé de répondre. */
+.overlay{position:fixed; inset:0; background:rgba(15,17,23,.92); z-index:100;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:14px}
+.spinner{width:34px; height:34px; border:3px solid rgba(255,255,255,.12);
+  border-top-color:var(--accent); border-radius:50%; animation:tourne .9s linear infinite}
+@keyframes tourne{to{transform:rotate(360deg)}}
+.spin-txt{font-size:13px; color:var(--txt-3)}
+
 /* ---------- sélecteur d'exercice, dans la barre de titre ---------- */
 .ans{display:flex; gap:4px; margin-left:2px}
 .ans .an{padding:5px 11px; border-radius:7px; border:1px solid var(--line);
@@ -452,6 +469,15 @@ body{
 .d-item em{color:var(--txt-3); font-style:normal; font-size:10.5px;
   font-variant-numeric:tabular-nums}
 </style>
+
+<!-- Le voile de chargement. Il couvre la page entière pendant que les
+     requêtes partent et que les blocs se construisent, puis se lève dès
+     que le corps reçoit son contenu — rendu normal, écran de panne ou
+     absence de données, peu importe le chemin. -->
+<div id="loadingOverlay" class="overlay">
+  <div class="spinner"></div>
+  <div class="spin-txt" id="loadingTxt">Lecture des apports…</div>
+</div>
 <script src="acces.js"></script>
 <div class="sidebar">
   <div class="sidebar-logo">
@@ -517,13 +543,13 @@ body{
       <span class="top-t">Apports d’affaire</span>
       <span class="appo" id="appo"></span>
       <span class="ans" id="ans"></span>
-      <span class="top-s" id="topS">chargement…</span>
+      <span class="top-s" id="topS"></span>
     </div>
   </header>
 
   <div class="wrap">
 
-    <div id="corps"><div class="attente">Lecture des apports…</div></div>
+    <div id="corps"></div>
 
     <!-- une seule infobulle pour toute la page, hors du flux -->
     <div class="pop" id="pop" hidden></div>
@@ -1526,13 +1552,13 @@ async function charger(a){
     APPO = a; selecteurApporteurs();
     return;
   }
-  /* Au premier chargement le message d'attente est déjà dans la page :
-     le remplacer ne ferait que clignoter et allonger la perception du
-     délai. On ne l'écrit que lors d'un changement d'apporteur. */
+  /* Au premier chargement le voile est déjà levé sur la page, avec son
+     texte : le réécrire ne ferait que clignoter. On ne le rappelle que
+     lors d'un changement d'apporteur, où la page est déjà rendue et où
+     il faut signaler qu'elle se recharge. */
   const premier = !D;
   APPO = a;
-  if (!premier) document.getElementById('corps').innerHTML =
-    '<div class="attente">Lecture des apports de ' + echappe(a.libelle) + '…</div>';
+  if (!premier) voile('Lecture des apports de ' + a.libelle + '…');
 
   const [total, apports, accords] = await Promise.all([
     bqQuery(TOK, Q_TOTAL(a)), bqQuery(TOK, Q_APPORTS(a)), bqQuery(TOK, Q_ACCORDS(a))
@@ -1608,6 +1634,24 @@ async function init(){
     }
   }
 }
+
+/* Le voile se lève dès que #corps reçoit quelque chose, quel que soit le
+   chemin emprunté : rendu normal, écran de panne, absence de données,
+   changement d'apporteur. Un observateur évite d'avoir à y penser à
+   chaque sortie de fonction — et donc d'en oublier une, ce qui
+   laisserait l'utilisateur devant un voile qui ne se lève jamais.
+   L'écran de refus d'accès, lui, remplace tout le corps du document :
+   le voile disparaît avec le reste. */
+const voile = texte => {
+  const v = document.getElementById('loadingOverlay');
+  if (!v) return;
+  if (texte) document.getElementById('loadingTxt').textContent = texte;
+  v.style.display = 'flex';
+};
+new MutationObserver(() => {
+  const v = document.getElementById('loadingOverlay');
+  if (v) v.style.display = 'none';
+}).observe(document.getElementById('corps'), {childList: true});
 
 init();
 </script>
