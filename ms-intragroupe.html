@@ -337,7 +337,9 @@ body{
 /* ---------- base de refacturation : flux × mois ---------- */
 /* 14 colonnes : on resserre la typographie et on fige la colonne de
    gauche pour qu'elle reste lisible pendant le défilement horizontal. */
-.fact{font-size:10.5px; min-width:900px}
+.fact{font-size:10.5px; table-layout:fixed}
+/* Largeur des colonnes posée par le script, identique pour tous les
+   blocs : voir grilleFact(). */
 .fact th, .fact td{padding:4px 6px}
 .fact thead th{font-size:9.5px}
 .fact .fact-c{font-size:11px}
@@ -1065,6 +1067,23 @@ function poserApercus(){
    total calculé sur les valeurs exactes afficherait un écart d'un ou
    deux euros avec la somme visible — inacceptable sur une pièce
    comptable. */
+/* Largeur des colonnes des factures, mesurée sur le texte réellement
+   affiché plutôt que devinée : un nom tronqué dans un tableau qui sert à
+   établir des factures ne se rattrape pas, et une colonne trop large
+   repousse les mois hors de l'écran. Les marges ajoutées sont celles des
+   règles .fact-c et .fact-t : pastille, espacement, rembourrage. */
+function grilleFact(noms, valeurs){
+  const c = document.createElement('canvas').getContext('2d');
+  const f = getComputedStyle(document.body).fontFamily;
+  c.font = '11px ' + f;
+  const nom = Math.max(120, ...noms.map(t => c.measureText(t).width));
+  c.font = '600 10.5px ' + f;
+  const val = Math.max(30, ...valeurs.map(t => c.measureText(t).width));
+  return {nom: Math.ceil(nom) + 41,
+          mois: Math.ceil(val) + 14,
+          tot: Math.ceil(val) + 22};
+}
+
 function vueFacturation(x){
   const an = D.L.filter(l => l.mois.slice(0, 4) === ANNEE && l.refac);
   if (!an.length) return '';
@@ -1087,7 +1106,7 @@ function vueFacturation(x){
   });
 
   /* la facture la plus lourde d'abord */
-  return Object.values(B).sort((a, b) => b.total - a.total).map(b => {
+  const blocs = Object.values(B).sort((a, b) => b.total - a.total).map(b => {
     /* arrondi d'abord, somme ensuite */
     const ls = Object.values(b.lignes).map(r => {
       const cel = {}; let tot = 0;
@@ -1103,14 +1122,36 @@ function vueFacturation(x){
     const col = {};
     mois.forEach(m => col[m] = ls.reduce((t, r) => t + (r.cel[m] || 0), 0));
     const total = ls.reduce((t, r) => t + r.tot, 0);
+    return {b, ls, col, total};
+  }).filter(Boolean);
+  if (!blocs.length) return '';
 
+  /* UNE SEULE GRILLE POUR TOUTES LES FACTURES. Chaque flux est un tableau
+     distinct : laissé à lui-même, chacun dimensionne ses colonnes sur son
+     propre contenu, et la colonne de janvier ne tombe pas au même endroit
+     d'un bloc au suivant. On mesure donc le nom le plus long et le montant
+     le plus large de l'année entière, et on impose la même géométrie à
+     tous — y compris aux factures à un seul salarié. */
+  const G = grilleFact(
+    blocs.flatMap(x => x.ls.map(r => r.nom)),
+    blocs.flatMap(x => x.ls.map(r => nf.format(r.tot))
+      .concat(x.ls.flatMap(r => Object.values(r.cel).map(v => nf.format(v))),
+              Object.values(x.col).map(v => nf.format(v)),
+              [nf.format(x.total)])));
+
+  return blocs.map(({b, ls, col, total}) => {
     return pliable(
       'Refacturation ' + echappe(b.de) + ' → ' + echappe(b.vers)
         + ' · ' + ANNEE,
       ls.length + ' salarié' + (ls.length > 1 ? 's' : '') + ' · '
         + nf.format(total) + ' € à facturer par ' + echappe(b.de)
         + ' à ' + echappe(b.vers),
-      '<div class="tab-wrap"><table class="tab fact"><thead><tr>'
+      '<div class="tab-wrap"><table class="tab fact" style="min-width:'
+      + (G.nom + G.tot + 12 * G.mois) + 'px">'
+      + '<colgroup><col style="width:' + G.nom + 'px">'
+      + '<col span="12" style="width:' + G.mois + 'px">'
+      + '<col style="width:' + G.tot + 'px"></colgroup>'
+      + '<thead><tr>'
       + '<th class="fact-c">Salarié</th>'
       + mois.map(m => '<th class="fact-m' + (connu(m) ? '' : ' v') + '">'
           + MOIS_COURT[Number(m.slice(5)) - 1] + '</th>').join('')
